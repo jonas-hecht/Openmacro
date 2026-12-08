@@ -30,6 +30,18 @@ class MacroSerializationTest {
     }
 
     @Test
+    fun roundTripDisconnectedTriggerAndHotspotOff() {
+        val macro = macro.copy(
+            trigger = Trigger.BluetoothDisconnected("00:11:22:33:44:55", "Car audio"),
+            actions = listOf(Action.DisableWifiHotspot),
+        )
+        val json = MacroRepository.json.encodeToString(Macro.serializer(), macro)
+        assertTrue(json.contains("\"type\":\"bluetooth_disconnected\""))
+        assertTrue(json.contains("\"type\":\"wifi_hotspot_off\""))
+        assertEquals(macro, MacroRepository.json.decodeFromString(Macro.serializer(), json))
+    }
+
+    @Test
     fun isComplete() {
         assertTrue(macro.isComplete)
         assertEquals(false, macro.copy(actions = emptyList()).isComplete)

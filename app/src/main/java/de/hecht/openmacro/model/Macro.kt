@@ -25,6 +25,11 @@ sealed interface Trigger {
     @Serializable
     @SerialName("bluetooth_connected")
     data class BluetoothConnected(val address: String, val deviceName: String) : Trigger
+
+    /** Fires when the Bluetooth device with the given MAC [address] disconnects. */
+    @Serializable
+    @SerialName("bluetooth_disconnected")
+    data class BluetoothDisconnected(val address: String, val deviceName: String) : Trigger
 }
 
 @Serializable
@@ -34,6 +39,12 @@ sealed interface Action {
     @Serializable
     @SerialName("wifi_hotspot_on")
     data object EnableWifiHotspot : Action {
+        override val requiresShizuku get() = true
+    }
+
+    @Serializable
+    @SerialName("wifi_hotspot_off")
+    data object DisableWifiHotspot : Action {
         override val requiresShizuku get() = true
     }
 

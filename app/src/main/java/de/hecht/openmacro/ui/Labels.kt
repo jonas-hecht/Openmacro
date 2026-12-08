@@ -12,17 +12,24 @@ import de.hecht.openmacro.model.Macro
 import de.hecht.openmacro.model.Trigger
 
 /** All actions that can be added to a macro, in the order they are offered. */
-val availableActions: List<Action> = listOf(Action.EnableWifiHotspot, Action.EnableMobileData)
+val availableActions: List<Action> = listOf(
+    Action.EnableWifiHotspot,
+    Action.DisableWifiHotspot,
+    Action.EnableMobileData,
+)
 
 @get:StringRes
 val Action.label: Int
     get() = when (this) {
         Action.EnableWifiHotspot -> R.string.action_wifi_hotspot_on
+        Action.DisableWifiHotspot -> R.string.action_wifi_hotspot_off
         Action.EnableMobileData -> R.string.action_mobile_data_on
     }
 
 fun Trigger.describe(context: Context): String = when (this) {
     is Trigger.BluetoothConnected -> context.getString(R.string.trigger_bluetooth_summary, deviceName)
+    is Trigger.BluetoothDisconnected ->
+        context.getString(R.string.trigger_bluetooth_disconnected_summary, deviceName)
 }
 
 fun Macro.summary(context: Context): String {

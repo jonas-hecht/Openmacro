@@ -7,6 +7,7 @@ A macro consists of a **trigger** and one or more **actions**. Currently support
 | Triggers | Actions |
 |---|---|
 | Bluetooth device connected | Turn on Wi‑Fi hotspot *(Shizuku)* |
+| Bluetooth device disconnected | Turn off Wi‑Fi hotspot *(Shizuku)* |
 | | Turn on mobile data *(Shizuku)* |
 
 ## Shizuku

@@ -27,8 +27,6 @@ object SystemServices {
 
     /** Starts Wi-Fi tethering (hotspot) with the hotspot configuration saved in the system. */
     suspend fun startWifiHotspot() {
-        val connector = service("tethering", "android.net.ITetheringConnector")
-
         val builderClass = Class.forName("android.net.TetheringManager\$TetheringRequest\$Builder")
         val builder = builderClass.getConstructor(Int::class.javaPrimitiveType)
             .newInstance(TETHERING_WIFI)
@@ -36,35 +34,56 @@ object SystemServices {
             .invoke(builder, false)
         val request = builderClass.getMethod("build").invoke(builder)!!
 
+        val code = callTethering("startTethering", request)
+        // DUPLICATE_REQUEST (Android 15+): an equivalent request is already pending or
+        // active, i.e. the hotspot is already on or starting. That's the state we want.
+        if (code != TETHER_ERROR_NO_ERROR && code != TETHER_ERROR_DUPLICATE_REQUEST) {
+            throw PrivilegedException("Tethering service returned error $code")
+        }
+    }
+
+    /** Stops Wi-Fi tethering (hotspot). Succeeds as well if the hotspot is already off. */
+    suspend fun stopWifiHotspot() {
+        val code = callTethering("stopTethering", request = null)
+        if (code != TETHER_ERROR_NO_ERROR) {
+            throw PrivilegedException("Tethering service returned error $code")
+        }
+    }
+
+    /**
+     * Calls [methodName] on the tethering service and waits for the result code it reports
+     * to its `IIntResultListener`. Arguments are filled in by parameter type: the tethering
+     * type (`int`), the tethering [request], the caller package / attribution tag and the
+     * result listener.
+     */
+    private suspend fun callTethering(methodName: String, request: Any?): Int {
+        val connector = service("tethering", "android.net.ITetheringConnector")
+
         val result = CompletableDeferred<Int>()
         val listener = asInterface(
             "android.net.IIntResultListener",
             IntResultBinder("android.net.IIntResultListener") { result.complete(it) },
         )
 
-        val method = findMethod(connector, "startTethering")
+        val method = findMethod(connector, methodName)
         var stringIndex = 0
         val args = method.parameterTypes.map { type ->
             when {
-                type.isInstance(request) -> request
-                type.name == "android.net.TetheringRequestParcel" ->
+                type == Int::class.javaPrimitiveType -> TETHERING_WIFI
+                request != null && type.isInstance(request) -> request
+                request != null && type.name == "android.net.TetheringRequestParcel" ->
                     request.javaClass.getMethod("getParcel").invoke(request)
                 type == String::class.java ->
                     // (callerPkg, callingAttributionTag)
                     if (stringIndex++ == 0) ShizukuManager.callerPackage else null
                 type.isInstance(listener) -> listener
-                else -> throw PrivilegedException("Unsupported startTethering signature: $method")
+                else -> throw PrivilegedException("Unsupported $methodName signature: $method")
             }
         }
         invoke(method, connector, args)
 
-        val code = withTimeoutOrNull(15_000) { result.await() }
+        return withTimeoutOrNull(15_000) { result.await() }
             ?: throw PrivilegedException("No response from tethering service")
-        // DUPLICATE_REQUEST (Android 15+): an equivalent request is already pending or
-        // active, i.e. the hotspot is already on or starting. That's the state we want.
-        if (code != TETHER_ERROR_NO_ERROR && code != TETHER_ERROR_DUPLICATE_REQUEST) {
-            throw PrivilegedException("Tethering service returned error $code")
-        }
     }
 
     /** Enables mobile data on the default data SIM. */

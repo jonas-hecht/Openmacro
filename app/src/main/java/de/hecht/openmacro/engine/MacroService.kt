@@ -35,7 +35,11 @@ class MacroService : Service() {
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED) return
+            val connected = when (intent.action) {
+                BluetoothDevice.ACTION_ACL_CONNECTED -> true
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> false
+                else -> return
+            }
             val device = intent.getParcelableExtra(
                 BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java,
             ) ?: return
@@ -45,10 +49,16 @@ class MacroService : Service() {
                 Log.w(TAG, "Missing Bluetooth permission", e)
                 return
             }
-            Log.i(TAG, "Bluetooth device connected: $address")
+            Log.i(TAG, "Bluetooth device ${if (connected) "connected" else "disconnected"}: $address")
             MacroRepository.macros.value
                 .filter { it.enabled }
-                .filter { (it.trigger as? Trigger.BluetoothConnected)?.address == address }
+                .filter { macro ->
+                    when (val trigger = macro.trigger) {
+                        is Trigger.BluetoothConnected -> connected && trigger.address == address
+                        is Trigger.BluetoothDisconnected -> !connected && trigger.address == address
+                        null -> false
+                    }
+                }
                 .forEach { macro -> scope.launch { MacroRunner.run(applicationContext, macro) } }
         }
     }
@@ -62,11 +72,14 @@ class MacroService : Service() {
         )
         // Must be exported: Bluetooth broadcasts are sent by the Bluetooth stack
         // (com.android.bluetooth, uid 1002), not by the system uid, so a NOT_EXPORTED
-        // receiver never gets them. ACL_CONNECTED is a protected broadcast, so no other
-        // app can spoof it.
+        // receiver never gets them. ACL_CONNECTED/ACL_DISCONNECTED are protected broadcasts,
+        // so no other app can spoof them.
         registerReceiver(
             bluetoothReceiver,
-            IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED),
+            IntentFilter().apply {
+                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            },
             RECEIVER_EXPORTED,
         )
     }

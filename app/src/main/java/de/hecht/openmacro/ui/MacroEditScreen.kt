@@ -50,7 +50,12 @@ import de.hecht.openmacro.data.MacroRepository
 import de.hecht.openmacro.model.Macro
 import de.hecht.openmacro.model.Trigger
 
-private enum class EditDialog { NONE, TRIGGER_TYPE, BLUETOOTH_DEVICE, ACTION, DELETE }
+private enum class EditDialog {
+    NONE, TRIGGER_TYPE, BLUETOOTH_CONNECTED_DEVICE, BLUETOOTH_DISCONNECTED_DEVICE, ACTION, DELETE,
+}
+
+/** A paired Bluetooth device as offered by [BluetoothDeviceDialog]. */
+private data class PairedDevice(val address: String, val name: String)
 
 private val MacroSaver = Saver<Macro, String>(
     save = { MacroRepository.json.encodeToString(Macro.serializer(), it) },
@@ -118,7 +123,13 @@ fun MacroEditScreen(
                 is Trigger.BluetoothConnected -> RemovableItem(
                     title = stringResource(R.string.trigger_bluetooth_connected),
                     subtitle = "${trigger.deviceName} (${trigger.address})",
-                    onClick = { dialog = EditDialog.BLUETOOTH_DEVICE },
+                    onClick = { dialog = EditDialog.BLUETOOTH_CONNECTED_DEVICE },
+                    onRemove = { draft = draft.copy(trigger = null) },
+                )
+                is Trigger.BluetoothDisconnected -> RemovableItem(
+                    title = stringResource(R.string.trigger_bluetooth_disconnected),
+                    subtitle = "${trigger.deviceName} (${trigger.address})",
+                    onClick = { dialog = EditDialog.BLUETOOTH_DISCONNECTED_DEVICE },
                     onRemove = { draft = draft.copy(trigger = null) },
                 )
             }
@@ -144,15 +155,28 @@ fun MacroEditScreen(
     val dismiss = { dialog = EditDialog.NONE }
     when (dialog) {
         EditDialog.NONE -> Unit
-        EditDialog.TRIGGER_TYPE -> ChoiceDialog(
-            title = stringResource(R.string.add_trigger),
-            options = listOf(stringResource(R.string.trigger_bluetooth_connected)),
-            onPick = { dialog = EditDialog.BLUETOOTH_DEVICE },
+        EditDialog.TRIGGER_TYPE -> {
+            val options = listOf(
+                R.string.trigger_bluetooth_connected to EditDialog.BLUETOOTH_CONNECTED_DEVICE,
+                R.string.trigger_bluetooth_disconnected to EditDialog.BLUETOOTH_DISCONNECTED_DEVICE,
+            )
+            ChoiceDialog(
+                title = stringResource(R.string.add_trigger),
+                options = options.map { stringResource(it.first) },
+                onPick = { index -> dialog = options[index].second },
+                onDismiss = dismiss,
+            )
+        }
+        EditDialog.BLUETOOTH_CONNECTED_DEVICE -> BluetoothDeviceDialog(
+            onPick = { device ->
+                draft = draft.copy(trigger = Trigger.BluetoothConnected(device.address, device.name))
+                dismiss()
+            },
             onDismiss = dismiss,
         )
-        EditDialog.BLUETOOTH_DEVICE -> BluetoothDeviceDialog(
-            onPick = { trigger ->
-                draft = draft.copy(trigger = trigger)
+        EditDialog.BLUETOOTH_DISCONNECTED_DEVICE -> BluetoothDeviceDialog(
+            onPick = { device ->
+                draft = draft.copy(trigger = Trigger.BluetoothDisconnected(device.address, device.name))
                 dismiss()
             },
             onDismiss = dismiss,
@@ -242,7 +266,7 @@ private fun hasBluetoothPermission(context: Context) =
 
 /** Lets the user pick one of the paired Bluetooth devices. */
 @Composable
-private fun BluetoothDeviceDialog(onPick: (Trigger.BluetoothConnected) -> Unit, onDismiss: () -> Unit) {
+private fun BluetoothDeviceDialog(onPick: (PairedDevice) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasBluetoothPermission(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -257,8 +281,8 @@ private fun BluetoothDeviceDialog(onPick: (Trigger.BluetoothConnected) -> Unit, 
         try {
             context.getSystemService(BluetoothManager::class.java).adapter
                 ?.bondedDevices.orEmpty()
-                .map { Trigger.BluetoothConnected(it.address, it.name ?: it.address) }
-                .sortedBy { it.deviceName.lowercase() }
+                .map { PairedDevice(it.address, it.name ?: it.address) }
+                .sortedBy { it.name.lowercase() }
         } catch (_: SecurityException) {
             emptyList()
         }
@@ -276,7 +300,7 @@ private fun BluetoothDeviceDialog(onPick: (Trigger.BluetoothConnected) -> Unit, 
                         ListItem(
                             modifier = Modifier.clickable { onPick(device) },
                             colors = dialogItemColors(),
-                            headlineContent = { Text(device.deviceName) },
+                            headlineContent = { Text(device.name) },
                             supportingContent = { Text(device.address) },
                         )
                     }

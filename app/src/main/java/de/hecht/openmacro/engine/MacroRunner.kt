@@ -40,6 +40,7 @@ object MacroRunner {
 
     private suspend fun execute(action: Action) = when (action) {
         Action.EnableWifiHotspot -> SystemServices.startWifiHotspot()
+        Action.DisableWifiHotspot -> SystemServices.stopWifiHotspot()
         Action.EnableMobileData -> SystemServices.enableMobileData()
     }
 }
